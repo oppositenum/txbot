@@ -26,10 +26,11 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux-x64
-          - os: macos-latest
-            platform: macos-arm64
-          - os: macos-15-intel
-            platform: macos-x64
+          # macOS runner 排队过久会被取消，先不打这两个包
+          # - os: macos-latest
+          #   platform: macos-arm64
+          # - os: macos-15-intel
+          #   platform: macos-x64
           - os: windows-latest
             platform: windows-x64
     runs-on: ${{ matrix.os }}

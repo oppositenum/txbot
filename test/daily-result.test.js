@@ -104,7 +104,7 @@ test('手动接口保存失败并返回409；后续手动提交/验证码入口�
   let source = fs.readFileSync(path.join(__dirname, '../src/server.js'), 'utf8');
   const sandbox = { process: { env: {} }, console: { log() {} }, URL,
     require(name) {
-      const mocks = { express, path, fs: { existsSync: () => false }, './store': f.store, './scheduler': sched, './client': {}, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': daily };
+      const mocks = { express, path, fs: { existsSync: () => false }, './store': f.store, './scheduler': sched, './client': {}, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': daily, './seed-catalog': { snapshot: () => ({ seeds: [], count: 0 }), start() {}, refresh: async () => ({}) } };
       if (Object.hasOwn(mocks, name)) return mocks[name];
       throw new Error('Unexpected dependency: ' + name);
     } };
@@ -244,7 +244,7 @@ test('网页代理不透传 PC UA，验证码图片与网页重定向也使用�
   };
   const sandbox = { process: { env: {} }, console: { log() {} }, URL, Buffer,
     require(name) {
-      const mocks = { express, path, fs: { existsSync: () => false }, './store': { get: () => ({ id: 'test' }) }, './scheduler': { getClient: () => client }, './client': { USER_AGENT }, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': daily };
+      const mocks = { express, path, fs: { existsSync: () => false }, './store': { get: () => ({ id: 'test' }) }, './scheduler': { getClient: () => client }, './client': { USER_AGENT }, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': daily, './seed-catalog': { snapshot: () => ({ seeds: [], count: 0 }), start() {}, refresh: async () => ({}) } };
       if (Object.hasOwn(mocks, name)) return mocks[name];
       throw new Error('Unexpected dependency: ' + name);
     } };

@@ -26,6 +26,7 @@ function loadBulkRoute(accounts) {
       const mocks = {
         express, path, fs: { existsSync: () => false }, './store': store, './scheduler': sched,
         './client': {}, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': {},
+        './seed-catalog': { snapshot: () => ({ seeds: [], count: 0 }), start() {}, refresh: async () => ({}) },
       };
       if (Object.hasOwn(mocks, name)) return mocks[name];
       throw new Error('Unexpected dependency: ' + name);
@@ -76,6 +77,7 @@ function loadFriendRoutes(accounts, addFriend) {
       const mocks = {
         express, path, fs: { existsSync: () => false }, './store': store, './scheduler': sched,
         './client': {}, './plugins': {}, './paths': { baseDir: '/isolated' }, './daily-result': {},
+        './seed-catalog': { snapshot: () => ({ seeds: [], count: 0 }), start() {}, refresh: async () => ({}) },
       };
       if (Object.hasOwn(mocks, name)) return mocks[name];
       throw new Error('Unexpected dependency: ' + name);

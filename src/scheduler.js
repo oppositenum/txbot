@@ -199,13 +199,13 @@ async function runFarmJob(id, c) {
             const have = seed ? seed.count : 0;
             const need = emptyLands.length - have;
             if (need > 0) {
-              const catalog = await c.getSeedCatalog();
-              const item = catalog.find((x) => x.seedsId === targetId) || (targetName ? { seedsId: targetId, name: targetName, gift: false } : null);
-              if (!item) log(id, `种子(id=${targetId})不在商店目录，无法自动购买`);
+              const seedCatalog = require('./seed-catalog');
+              const item = seedCatalog.find(targetId) || (targetName ? { seedsId: targetId, name: targetName, gift: false, pay: false } : null);
+              if (!item) log(id, `种子(id=${targetId})不在全局种子目录，无法自动购买`);
               else if (item.gift) log(id, `种子[${item.name}]是礼物种子，商店无法直接购买`);
               else {
-                const r = await c.buySeeds(item.seedsId, need);
-                if (/成功购买/.test(r)) { log(id, `补货[${item.name}]x${need}成功`); bag = await c.getBag(); seed = bag.find((s) => s.seedsId === targetId); }
+                const r = item.pay ? await c.buyPaySeeds(item.seedsId, need) : await c.buySeeds(item.seedsId, need);
+                if (/成功购买|购买成功/.test(r)) { log(id, `补货[${item.name}]x${need}成功`); bag = await c.getBag(); seed = bag.find((s) => s.seedsId === targetId); }
                 else log(id, `补货[${item.name}]失败: ${r.slice(0, 50)}`);
               }
             }

@@ -64,6 +64,27 @@ test('推荐种植和商店种子目录解析支持动态z参数', async () => {
   assert.deepEqual(FarmClient.parseShopItems(await client.req('shop.do?category=0&lv=0&pn=1')), [{ name: '水晶兰', level: 1, price: 100, seedsId: 104 }]);
 });
 
+test('魔种商店翻页解析 paySeedsId，并和金币种子一起进目录', async () => {
+  const html = '<img alt="百子莲" />百子莲<br/>单价:1200哇币<a href="paySeedsInfo.do?z=t&amp;paySeedsId=10047&amp;open=1">[购买]</a>51条,1/2页';
+  assert.deepEqual(FarmClient.parsePaySeeds(html), [{ name: '百子莲', level: 0, price: 1200, seedsId: 10047, pay: true }]);
+  assert.equal(FarmClient.pageCount(html), 2);
+
+  const client = new FarmClient('');
+  const seen = [];
+  client.req = async (path) => {
+    seen.push(path);
+    if (path.startsWith('shop.do?category=0')) return '26条,1/1页 水晶兰:1级 单价:100金币<a href="seedsInfo.do?z=t&amp;seedsId=104">[购买]</a>';
+    if (path.startsWith('shop.do?category=1')) return '兰花:5级 单价:3000金币<a href="seedsInfo.do?z=t&amp;seedsId=55">[购买]</a>';
+    if (path === 'paySeeds.do?pn=1') return html + '<a href="paySeeds.do?pn=2">下页</a>';
+    if (path === 'paySeeds.do?pn=2') return '风信子<br/>单价:1400哇币<a href="paySeedsInfo.do?paySeedsId=10048">[购买]</a>51条,2/2页';
+    throw new Error(path);
+  };
+  const catalog = await client.getSeedCatalog();
+  assert.deepEqual(catalog.map((s) => [s.seedsId, s.gift, s.pay]), [[104, false, false], [55, true, false], [10047, false, true], [10048, false, true]]);
+  assert.equal(seen.filter((p) => p.startsWith('shop.do?category=0')).length, 6);
+  assert.ok(seen.includes('paySeeds.do?pn=2'));
+});
+
 test('牧场和圣衣链接解析支持动态z参数', async () => {
   const pasture = new PastureClient('');
   pasture.req = async () => '<strong>雌舍1:大象(收获期)</strong><a href="harvest.do?z=t&amp;id=7">收获</a><a href="myFemales.do?z=t&amp;id=8">补栏</a><a href="feedConfirm.do?z=t&amp;id=9&amp;uid=1">喂食</a><a href="clean.do?z=t&amp;id=9&amp;from=1">洗澡</a>';

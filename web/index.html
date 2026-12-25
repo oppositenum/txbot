@@ -54,7 +54,7 @@ main{max-width:1480px;margin-left:216px;padding:43px 46px 32px}.workspace-head{d
   </div><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="accountSearch" type="search" placeholder="搜索备注或账号…" aria-label="搜索备注或账号" oninput="renderAccounts()"></label></div>
   <div class="list-caption"><span id="resultCount" aria-live="polite">正在加载账号</span><div class="list-controls"><div class="bulk-actions" role="group" aria-label="全部账号托管控制"><button class="btn s" id="startAllBtn" onclick="setAllManaged(true)" title="开启所有已暂停账号"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 5 11 7-11 7Z"/></svg>全部托管</button><button class="btn s d" id="stopAllBtn" onclick="setAllManaged(false)" title="停止所有已开启账号"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>全部停止</button><button class="btn s" onclick="openAddFriendAll()" title="让所有已登录账号添加同一个天下号">全员加好友</button></div><span class="sync-label" id="syncStatus"><i class="dot"></i>等待同步</span></div></div>
   <section class="account-table" aria-label="账号列表"><div class="table-heading" aria-hidden="true"><span>账号 / 等级</span><span>农场概况</span><span>托管状态</span><span style="text-align:right">管理操作</span></div><div id="list" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></section>
-  <footer class="page-foot"><span>每 15 秒更新账号状态</span><span>txbot / 天下托管 · v1.0.7</span></footer>
+  <footer class="page-foot"><span>每 15 秒更新账号状态</span><span>txbot / 天下托管 · v1.0.8</span></footer>
 </main>
 
 <!-- 添加/编辑账号 -->
@@ -690,17 +690,23 @@ function openCfg(id) {
   sel.value = currentSeed;
   let touched = false; sel.onchange = () => { touched = true; };
   $('#seedLoadStatus').textContent = '正在加载种子目录，当前选择仍可保存。';
-  api('/accounts/' + id + '/seed-catalog').then(cat => {
+  api('/accounts/' + id + '/seed-catalog').then(payload => {
     if (ticket !== seedCatalogVersion) return;
+    const cat = Array.isArray(payload) ? payload : (payload.seeds || []);
     const keep = touched ? sel.value : currentSeed;
     for (const seed of cat) {
       const value = String(seed.seedsId);
-      const label = `${seed.name} · Lv${seed.level} · 库存 ${seed.count}${seed.gift ? ' · 礼物种子' : ''}`;
+      const kind = seed.pay ? ' · 魔种' : (seed.gift ? ' · 礼物种子' : '');
+      const level = seed.level ? ` · Lv${seed.level}` : '';
+      const label = `${seed.name}${level} · 库存 ${seed.count}${kind}`;
       const existing = [...sel.options].find(o => o.value === value);
       if (existing) existing.textContent = label; else sel.add(new Option(label, value));
     }
     sel.value = keep;
-    $('#seedLoadStatus').textContent = `已加载 ${cat.length} 种种子；目录外的当前选择仍会保留。`;
+    const when = payload.updatedAt ? `，更新于 ${new Date(payload.updatedAt).toLocaleString()}` : '';
+    $('#seedLoadStatus').textContent = cat.length
+      ? `已加载 ${cat.length} 种种子${when}；目录外的当前选择仍会保留。`
+      : '全局种子目录还是空的，正在等待每小时抓取；当前选择仍可保存。';
   }).catch(() => { if (ticket === seedCatalogVersion) $('#seedLoadStatus').textContent = '种子目录加载失败，仍可保留当前选择并保存。'; });
   show('mCfg');
 }

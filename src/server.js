@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const store = require('./store');
 const sched = require('./scheduler');
+const seedCatalog = require('./seed-catalog');
 const { FarmClient, USER_AGENT } = require('./client');
 const { PastureClient, PetClient, GoldClient } = require('./plugins');
 const { baseDir } = require('./paths');
@@ -380,13 +381,27 @@ app.get('/api/accounts/:id/shop', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// 完整种子目录(全部档位)+当前种子袋库存合并，供「种植种子」下拉全选
+// 全局种子目录（每小时用任意一个号翻完商店+魔种）。库存仍按当前账号合并。
+app.get('/api/seed-catalog', (req, res) => res.json(seedCatalog.snapshot()));
+app.post('/api/seed-catalog/refresh', async (req, res) => {
+  try { res.json(await seedCatalog.refresh((id) => sched.relogin(id))); }
+  catch (e) { res.status(500).json({ error: e.message, ...seedCatalog.snapshot() }); }
+});
 app.get('/api/accounts/:id/seed-catalog', async (req, res) => {
   try {
-    const c = sched.getClient(store.get(req.params.id));
-    const [catalog, bag] = await Promise.all([c.getSeedCatalog(), c.getBag()]);
+    const snap = seedCatalog.snapshot();
+    let bag = [];
+    const acc = store.get(req.params.id);
+    if (acc && (acc.cookie || acc.useruid)) {
+      try { bag = await sched.getClient(acc).getBag(); } catch { bag = []; }
+    }
     const bagMap = new Map(bag.map((b) => [b.seedsId, b.count]));
-    res.json(catalog.map((item) => ({ ...item, count: bagMap.get(item.seedsId) || 0 })));
+    res.json({
+      updatedAt: snap.updatedAt,
+      error: snap.error,
+      count: snap.count,
+      seeds: snap.seeds.map((item) => ({ ...item, count: bagMap.get(item.seedsId) || 0 })),
+    });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -545,6 +560,7 @@ const server = app.listen(PORT, HOST, () => {
     }
   }
   sched.resume();
+  seedCatalog.start((id) => sched.relogin(id));
 });
 // 端口已被占用 → 说明已有实例在跑，直接退出，避免第二个调度器写坏 accounts.json
 server.on('error', (e) => {

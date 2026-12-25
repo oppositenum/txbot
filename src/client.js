@@ -511,6 +511,22 @@ class FarmClient {
       return seedsId && m ? [{ name: m[1], level: +m[2], price: +m[3], seedsId }] : [];
     });
   }
+  // 魔种商店 paySeeds.do：单价是哇币，购买链接是 paySeedsInfo.do?paySeedsId=
+  static parsePaySeeds(html) {
+    return actionLinkEntries(html, 'paySeedsInfo').flatMap(({ href, index }) => {
+      const seedsId = Number(queryValue(href, 'paySeedsId')) || 0;
+      const before = String(html).slice(Math.max(0, index - 400), index);
+      const price = +(before.match(/单价[:：](\d+)哇币[\s\S]*$/) || [])[1] || 0;
+      const name = ((before.match(/alt="([^"]+)"[\s\S]*$/) || [])[1]
+        || (before.match(/([一-龥A-Za-z0-9]+)\s*(?:<br\s*\/?>)?\s*单价[:：]/) || [])[1]
+        || '').trim();
+      return seedsId && name ? [{ name, level: 0, price, seedsId, pay: true }] : [];
+    });
+  }
+  static pageCount(html) {
+    const m = String(html).match(/(\d+)\s*\/\s*(\d+)\s*页/);
+    return m ? Math.max(1, +m[2]) : 1;
+  }
   async getShop(category = 0, lv = 0, pn = 1) {
     const html = await this.req(`shop.do?category=${category}&lv=${lv}&pn=${pn}`);
     return FarmClient.parseShopItems(html);
@@ -534,28 +550,37 @@ class FarmClient {
     };
   }
 
-  // 完整种子目录：档0-5(普通种子，按等级分档)全部翻页并行拉取 + 礼物种子(category=1)
+  async fetchPaged(pathFor, parse) {
+    const html1 = await this.req(pathFor(1));
+    const items = parse(html1);
+    const maxPage = Math.min(FarmClient.pageCount(html1), 40);
+    for (let pn = 2; pn <= maxPage; pn++) items.push(...parse(await this.req(pathFor(pn))));
+    return items;
+  }
+
+  // 完整种子目录：金币商店档0-5全部翻页 + 礼物种子 + 魔种商店(paySeeds.do)全部翻页
   // 用于「种植种子」下拉可选全部种子(不局限于当前种子袋里已有的)
   async getSeedCatalog() {
     const seen = new Set();
     const catalog = [];
-    const addAll = (items, extra) => { for (const it of items) if (!seen.has(it.seedsId)) { seen.add(it.seedsId); catalog.push({ ...it, ...extra }); } };
-    const fetchTier = async (lv) => {
-      const html1 = await this.req(`shop.do?category=0&lv=${lv}&pn=1`);
-      const items = FarmClient.parseShopItems(html1);
-      const pageNums = [...html1.matchAll(new RegExp(`shop\\.do\\?category=0&(?:amp;)?lv=${lv}&(?:amp;)?pn=(\\d+)`, 'g'))].map((m) => +m[1]);
-      const maxPage = pageNums.length ? Math.max(1, ...pageNums) : 1;
-      if (maxPage > 1) {
-        const rest = await Promise.all(Array.from({ length: maxPage - 1 }, (_, i) => this.req(`shop.do?category=0&lv=${lv}&pn=${i + 2}`)));
-        for (const html of rest) items.push(...FarmClient.parseShopItems(html));
-      }
-      return items;
-    };
+    const addAll = (items, extra) => { for (const it of items) if (!seen.has(it.seedsId)) { seen.add(it.seedsId); catalog.push({ ...it, gift: false, pay: false, ...extra }); } };
+    const fetchTier = (lv) => this.fetchPaged(
+      (pn) => `shop.do?category=0&lv=${lv}&pn=${pn}`,
+      (html) => FarmClient.parseShopItems(html),
+    );
     const tiers = await Promise.all([0, 1, 2, 3, 4, 5].map(fetchTier));
-    for (const items of tiers) addAll(items, { gift: false });
-    const giftHtml = await this.req('shop.do?category=1&pn=1');
-    addAll(FarmClient.parseShopItems(giftHtml), { gift: true }); // 礼物种子：不一定能直接买，标记出来
-    return catalog.sort((a, b) => a.level - b.level || a.price - b.price);
+    for (const items of tiers) addAll(items);
+    const gifts = await this.fetchPaged((pn) => `shop.do?category=1&pn=${pn}`, (html) => FarmClient.parseShopItems(html));
+    addAll(gifts, { gift: true }); // 礼物种子：不一定能直接买，标记出来
+    const pays = await this.fetchPaged((pn) => `paySeeds.do?pn=${pn}`, (html) => FarmClient.parsePaySeeds(html));
+    addAll(pays, { pay: true }); // 魔种：哇币购买，不能走金币 buySeeds
+    return catalog.sort((a, b) => (a.pay - b.pay) || (a.gift - b.gift) || a.level - b.level || a.price - b.price || a.seedsId - b.seedsId);
+  }
+
+  // 买魔种：详情页表单 POST buyFarmTools.do?gid=paySeedsId，body num=
+  async buyPaySeeds(seedsId, num) {
+    const html = await this.req(`buyFarmTools.do?gid=${seedsId}`, { method: 'POST', body: `num=${num}` });
+    return FarmClient.resultText(html);
   }
 
   // ============ 操作（返回结果文本） ============

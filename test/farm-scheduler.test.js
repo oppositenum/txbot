@@ -19,6 +19,7 @@ function isolatedScheduler(store, sleep) {
         './signin': {},
         './msgFilter': {},
         './daily-result': daily,
+        './seed-catalog': { find: (id) => (+id === 10030 ? { seedsId: 10030, name: '美女樱', pay: true, gift: false } : null) },
         './grab-scheduler': { createGrabScheduler: () => ({}) },
       };
       if (Object.hasOwn(mocks, name)) return mocks[name];
@@ -51,6 +52,37 @@ function fixture() {
   const waits = [];
   return { account, store, waits, scheduler: isolatedScheduler(store, async (ms) => { waits.push(ms); }) };
 }
+
+test('指定魔种按种子袋里的同名库存种植，编号不同也不改种其他种子', async () => {
+  const f = fixture();
+  f.account.config.sow = true;
+  f.account.config.sowSeedsId = '10030';
+  f.account.config.sowAutoBuy = false;
+  const planted = [];
+  const client = {
+    getFarm: async () => farm([{ empty: true }, { empty: true }]),
+    getBag: async () => [{ name: '麒麟竭', count: 90, seedsId: 10031 }, { name: '美女樱', count: 18, seedsId: 10029 }],
+    sowAll: async (seedsId, num) => { planted.push([seedsId, num]); return '成功种植了2粒美女樱种子!'; },
+  };
+  await f.scheduler.runFarmJob('test', client);
+  assert.deepEqual(planted, [[10029, 2]]);
+});
+
+test('指定种子没有库存时保持空地，不改种袋子里数量最多的种子', async () => {
+  const f = fixture();
+  f.account.config.sow = true;
+  f.account.config.sowSeedsId = '10030';
+  f.account.config.sowAutoBuy = false;
+  let planted = 0;
+  const client = {
+    getFarm: async () => farm([{ empty: true }]),
+    getBag: async () => [{ name: '麒麟竭', count: 90, seedsId: 10031 }],
+    sowAll: async () => { planted++; return '不应种植'; },
+  };
+  await f.scheduler.runFarmJob('test', client);
+  assert.equal(planted, 0);
+  assert.equal(f.account.status.lastResult, '无事可做');
+});
 
 test('0分钟后成熟是有效临界倒计时，不会退回普通巡检', () => {
   assert.equal(FarmClient.matureMinutes('0分钟后成熟'), 0);

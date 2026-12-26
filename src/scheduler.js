@@ -193,23 +193,29 @@ async function runFarmJob(id, c) {
           targetId = +cfg.sowSeedsId;
         }
         if (targetId) {
-          seed = bag.find((s) => s.seedsId === targetId);
+          const seedCatalog = require('./seed-catalog');
+          const item = seedCatalog.find(targetId) || (targetName ? { seedsId: targetId, name: targetName, gift: false, pay: false } : null);
+          // 魔种商店的 paySeedsId 和种子袋里的 seedsId 不是同一个号，名称一致才是同一颗种子
+          seed = bag.find((s) => s.seedsId === targetId) || (item?.name ? bag.find((s) => s.name === item.name) : null);
           // 库存不足 → 自动去商店补货
           if (cfg.sowAutoBuy !== false) {
             const have = seed ? seed.count : 0;
             const need = emptyLands.length - have;
             if (need > 0) {
-              const seedCatalog = require('./seed-catalog');
-              const item = seedCatalog.find(targetId) || (targetName ? { seedsId: targetId, name: targetName, gift: false, pay: false } : null);
               if (!item) log(id, `种子(id=${targetId})不在全局种子目录，无法自动购买`);
               else if (item.gift) log(id, `种子[${item.name}]是礼物种子，商店无法直接购买`);
               else {
                 const r = item.pay ? await c.buyPaySeeds(item.seedsId, need) : await c.buySeeds(item.seedsId, need);
-                if (/成功购买|购买成功/.test(r)) { log(id, `补货[${item.name}]x${need}成功`); bag = await c.getBag(); seed = bag.find((s) => s.seedsId === targetId); }
+                if (/成功购买|购买成功/.test(r)) {
+                  log(id, `补货[${item.name}]x${need}成功`);
+                  bag = await c.getBag();
+                  seed = bag.find((s) => s.seedsId === targetId) || bag.find((s) => s.name === item.name);
+                }
                 else log(id, `补货[${item.name}]失败: ${r.slice(0, 50)}`);
               }
             }
           }
+          if (!seed) log(id, `指定种子${item ? `[${item.name}]` : `(id=${targetId})`}没有库存，未改种其他种子`);
         }
         // recommend 模式查不到官方推荐(等级不够等)时，退化成 auto：随便种仓库里数量最多的现有种子，
         // 别让地空着——总比"无可用种子"啥也不做强

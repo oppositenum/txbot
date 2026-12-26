@@ -6,7 +6,7 @@ const { baseDir } = require('./paths');
 const { FarmClient } = require('./client');
 const store = require('./store');
 
-const FILE = path.join(baseDir, 'data', 'seed-catalog.json');
+let filePath = path.join(baseDir, 'data', 'seed-catalog.json');
 const INTERVAL_MS = 60 * 60 * 1000;
 
 let cache = { seeds: [], updatedAt: null, sourceId: null, error: null };
@@ -15,7 +15,7 @@ let refreshing = null;
 
 function load() {
   try {
-    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     if (Array.isArray(raw.seeds)) cache = { seeds: raw.seeds, updatedAt: raw.updatedAt || null, sourceId: raw.sourceId || null, error: raw.error || null };
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('读取种子目录失败:', e.message);
@@ -23,8 +23,8 @@ function load() {
 }
 
 function save() {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify({ seeds: cache.seeds, updatedAt: cache.updatedAt, sourceId: cache.sourceId, error: cache.error }, null, 2));
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ seeds: cache.seeds, updatedAt: cache.updatedAt, sourceId: cache.sourceId, error: cache.error }, null, 2));
 }
 
 function snapshot() {
@@ -38,8 +38,13 @@ function snapshot() {
   };
 }
 
+function readSeeds() {
+  if (!cache.seeds.length) load();
+  return cache.seeds;
+}
+
 function find(seedsId) {
-  return cache.seeds.find((s) => s.seedsId === +seedsId) || null;
+  return readSeeds().find((s) => s.seedsId === +seedsId) || null;
 }
 
 function pickAccount() {
@@ -93,4 +98,8 @@ function start(relogin) {
   timer = setInterval(kick, INTERVAL_MS);
 }
 
-module.exports = { FILE, INTERVAL_MS, load, snapshot, find, refresh, start };
+module.exports = {
+  get FILE() { return filePath; },
+  INTERVAL_MS, load, snapshot, find, refresh, start,
+  _setFileForTest(next) { filePath = next; cache = { seeds: [], updatedAt: null, sourceId: null, error: null }; },
+};

@@ -195,8 +195,8 @@ async function runFarmJob(id, c) {
         if (targetId) {
           const seedCatalog = require('./seed-catalog');
           const item = seedCatalog.find(targetId) || (targetName ? { seedsId: targetId, name: targetName, gift: false, pay: false } : null);
-          // 魔种商店的 paySeedsId 和种子袋里的 seedsId 不是同一个号，名称一致才是同一颗种子
-          seed = bag.find((s) => s.seedsId === targetId) || (item?.name ? bag.find((s) => s.name === item.name) : null);
+          // 魔种在商店和种子袋里编号可能错开一位。先认名称；普通种子编号本来就一致，名称对不上再按编号认。
+          seed = (item?.name && bag.find((s) => s.name === item.name)) || bag.find((s) => s.seedsId === targetId) || null;
           // 库存不足 → 自动去商店补货
           if (cfg.sowAutoBuy !== false) {
             const have = seed ? seed.count : 0;
@@ -209,7 +209,7 @@ async function runFarmJob(id, c) {
                 if (/成功购买|购买成功/.test(r)) {
                   log(id, `补货[${item.name}]x${need}成功`);
                   bag = await c.getBag();
-                  seed = bag.find((s) => s.seedsId === targetId) || bag.find((s) => s.name === item.name);
+                  seed = bag.find((s) => s.name === item.name) || bag.find((s) => s.seedsId === targetId);
                 }
                 else log(id, `补货[${item.name}]失败: ${r.slice(0, 50)}`);
               }

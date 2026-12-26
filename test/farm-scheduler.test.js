@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { FarmClient } = require('../src/client');
 const daily = require('../src/daily-result');
 
-function isolatedScheduler(store, sleep) {
+function isolatedScheduler(store, sleep, catalog = { find: (id) => (+id === 10030 ? { seedsId: 10030, name: '美女樱', pay: true, gift: false } : null) }) {
   const source = fs.readFileSync(path.join(__dirname, '../src/scheduler.js'), 'utf8')
     + '\nmodule.exports.runFarmJob = runFarmJob; module.exports.farmErrorRetryDelay = farmErrorRetryDelay;';
   const sandbox = {
@@ -19,7 +19,7 @@ function isolatedScheduler(store, sleep) {
         './signin': {},
         './msgFilter': {},
         './daily-result': daily,
-        './seed-catalog': { find: (id) => (+id === 10030 ? { seedsId: 10030, name: '美女樱', pay: true, gift: false } : null) },
+        './seed-catalog': catalog,
         './grab-scheduler': { createGrabScheduler: () => ({}) },
       };
       if (Object.hasOwn(mocks, name)) return mocks[name];
@@ -34,7 +34,7 @@ function farm(lands) {
   return { level: 1, coin: 1, lands };
 }
 
-function fixture() {
+function fixture(catalog) {
   const account = {
     id: 'test',
     config: {
@@ -50,10 +50,10 @@ function fixture() {
     setStatus(id, patch) { Object.assign(account.status, patch); },
   };
   const waits = [];
-  return { account, store, waits, scheduler: isolatedScheduler(store, async (ms) => { waits.push(ms); }) };
+  return { account, store, waits, scheduler: isolatedScheduler(store, async (ms) => { waits.push(ms); }, catalog) };
 }
 
-test('指定魔种按种子袋里的同名库存种植，编号不同也不改种其他种子', async () => {
+test('指定魔种按种子袋里的同名库存种植，编号被另一种种子占用也不种错', async () => {
   const f = fixture();
   f.account.config.sow = true;
   f.account.config.sowSeedsId = '10030';
@@ -61,7 +61,7 @@ test('指定魔种按种子袋里的同名库存种植，编号不同也不改�
   const planted = [];
   const client = {
     getFarm: async () => farm([{ empty: true }, { empty: true }]),
-    getBag: async () => [{ name: '麒麟竭', count: 90, seedsId: 10031 }, { name: '美女樱', count: 18, seedsId: 10029 }],
+    getBag: async () => [{ name: '麒麟竭', count: 1702, seedsId: 10030 }, { name: '美女樱', count: 1818, seedsId: 10029 }],
     sowAll: async (seedsId, num) => { planted.push([seedsId, num]); return '成功种植了2粒美女樱种子!'; },
   };
   await f.scheduler.runFarmJob('test', client);

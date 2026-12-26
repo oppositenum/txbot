@@ -85,6 +85,25 @@ test('魔种商店翻页解析 paySeedsId，并和金币种子一起进目录', 
   assert.ok(seen.includes('paySeeds.do?pn=2'));
 });
 
+test('种子目录缓存为空时从已保存文件找回种子', () => {
+  const os = require('node:os');
+  const path = require('node:path');
+  const fs = require('node:fs');
+  const catalog = require('../src/seed-catalog');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'txbot-catalog-'));
+  const file = path.join(dir, 'seed-catalog.json');
+  const original = catalog.FILE;
+  fs.writeFileSync(file, JSON.stringify({ seeds: [{ seedsId: 10030, name: '美女樱', pay: true }], updatedAt: 1 }));
+  catalog._setFileForTest(file);
+  try {
+    assert.equal(catalog.find(10030).name, '美女樱');
+  } finally {
+    catalog._setFileForTest(original);
+    catalog.load();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('牧场和圣衣链接解析支持动态z参数', async () => {
   const pasture = new PastureClient('');
   pasture.req = async () => '<strong>雌舍1:大象(收获期)</strong><a href="harvest.do?z=t&amp;id=7">收获</a><a href="myFemales.do?z=t&amp;id=8">补栏</a><a href="feedConfirm.do?z=t&amp;id=9&amp;uid=1">喂食</a><a href="clean.do?z=t&amp;id=9&amp;from=1">洗澡</a>';
